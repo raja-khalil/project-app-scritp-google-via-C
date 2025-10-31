@@ -1,0 +1,989 @@
+<script>
+  // ==================== ESTADO GLOBAL ====================
+  const AppState = {
+    consultas: [],
+    exames: [],
+    procedimentosCadastrados: [],
+    selectedProcedimentos: new Set(),
+    config: null,
+    currentCNES: null,
+    savedProcedimentos: new Set()
+  };
+
+  // ==================== INICIALIZAÇÃO ====================
+  document.addEventListener('DOMContentLoaded', function() {
+    console.log('Aplicação iniciada');
+    initializeApp();
+  });
+
+  /**
+   * Inicializa a aplicação
+   */
+  function initializeApp() {
+    showLoading('Carregando aplicação...');
+
+    // Carrega configurações iniciais
+    google.script.run
+      .withSuccessHandler(onInitialDataLoaded)
+      .withFailureHandler(onError)
+      .getInitialData();
+  }
+
+  /**
+   * Callback quando os dados iniciais são carregados
+   */
+  function onInitialDataLoaded(response) {
+    console.log('Dados iniciais carregados:', response);
+
+    if (response.success) {
+      AppState.config = response.config;
+
+      // Carrega consultas e exames em paralelo
+      loadConsultas();
+      loadExames();
+
+      // Configura event listeners
+      setupEventListeners();
+
+      hideLoading();
+    } else {
+      onError(response.error);
+    }
+  }
+
+  /**
+   * Carrega lista de consultas
+   */
+  function loadConsultas() {
+    showLoading('Carregando consultas...');
+
+    google.script.run
+      .withSuccessHandler(onConsultasLoaded)
+      .withFailureHandler(onError)
+      .getConsultas();
+  }
+
+  /**
+   * Callback quando as consultas são carregadas
+   */
+  function onConsultasLoaded(response) {
+    console.log('Consultas carregadas:', response);
+
+    if (response.success) {
+      AppState.consultas = response.data;
+      renderConsultas();
+      updateCounts();
+    } else {
+      showAlert('Erro ao carregar consultas: ' + response.error, 'error');
+    }
+
+    hideLoading();
+  }
+
+  /**
+   * Carrega lista de exames
+   */
+  function loadExames() {
+    showLoading('Carregando exames...');
+
+    google.script.run
+      .withSuccessHandler(onExamesLoaded)
+      .withFailureHandler(onError)
+      .getExames();
+  }
+
+  /**
+   * Callback quando os exames são carregados
+   */
+  function onExamesLoaded(response) {
+    console.log('Exames carregados:', response);
+
+    if (response.success) {
+      AppState.exames = response.data;
+      renderExames();
+      updateCounts();
+    } else {
+      showAlert('Erro ao carregar exames: ' + response.error, 'error');
+    }
+
+    hideLoading();
+  }
+
+  /**
+   * Carrega procedimentos já cadastrados quando CNES é informado
+   */
+  function loadProcedimentosCadastrados(cnes) {
+    if (!cnes || cnes.length !== 7) return;
+
+    AppState.currentCNES = cnes;
+
+    google.script.run
+      .withSuccessHandler(onProcedimentosCadastradosLoaded)
+      .withFailureHandler(function(error) {
+        console.error('Erro ao carregar procedimentos cadastrados:', error);
+      })
+      .getProcedimentosCadastrados(cnes);
+  }
+
+  /**
+   * Callback quando procedimentos cadastrados são carregados
+   */
+  function onProcedimentosCadastradosLoaded(response) {
+    console.log('Procedimentos cadastrados:', response);
+
+    if (response.success) {
+      AppState.procedimentosCadastrados = response.data;
+      renderConsultas();
+      renderExames();
+    }
+  }
+
+  // ==================== RENDERIZAÇÃO ====================
+
+  /**
+   * Renderiza lista de consultas
+   */
+  function renderConsultas() {
+    const container = document.getElementById('consultasList');
+    const searchTerm = document.getElementById('searchConsultas').value.toLowerCase();
+
+    if (AppState.consultas.length === 0) {
+      container.innerHTML = '<p class="loading-text">Nenhuma consulta disponível</p>';
+      return;
+    }
+
+    // Filtra consultas pela busca
+    let filteredConsultas = AppState.consultas;
+    if (searchTerm) {
+      filteredConsultas = AppState.consultas.filter(c =>
+        c.nome.toLowerCase().includes(searchTerm)
+      );
+    }
+
+    if (filteredConsultas.length === 0) {
+      container.innerHTML = '<p class="loading-text">Nenhuma consulta encontrada</p>';
+      return;
+    }
+
+    // Renderiza cada consulta
+    const html = filteredConsultas.map(consulta => {
+      const isSelected = AppState.selectedProcedimentos.has(`CONSULTA-${consulta.id}`);
+      const isCadastrado = AppState.procedimentosCadastrados.includes(consulta.nome);
+
+      return `
+        <div class="procedimento-item ${isSelected ? 'selected' : ''} ${isCadastrado ? 'cadastrado' : ''}"
+             data-tipo="CONSULTA" data-id="${consulta.id}" data-nome="${escapeHtml(consulta.nome)}">
+          <input type="checkbox" class="procedimento-checkbox"
+                 ${isSelected ? 'checked' : ''}
+                 onchange="toggleProcedimento('CONSULTA', ${consulta.id}, '${escapeHtml(consulta.nome)}')">
+          <div class="procedimento-info">
+            <div class="procedimento-id">#${consulta.id}</div>
+            <div class="procedimento-nome">${escapeHtml(consulta.nome)}</div>
+          </div>
+          ${isCadastrado ? '<span class="procedimento-badge cadastrado">Cadastrado</span>' : ''}
+        </div>
+      `;
+    }).join('');
+
+    container.innerHTML = html;
+  }
+
+  /**
+   * Renderiza lista de exames
+   */
+  function renderExames() {
+    const container = document.getElementById('examesList');
+    const searchTerm = document.getElementById('searchExames').value.toLowerCase();
+
+    if (AppState.exames.length === 0) {
+      container.innerHTML = '<p class="loading-text">Nenhum exame disponível</p>';
+      return;
+    }
+
+    // Filtra exames pela busca
+    let filteredExames = AppState.exames;
+    if (searchTerm) {
+      filteredExames = AppState.exames.filter(e =>
+        e.nome.toLowerCase().includes(searchTerm)
+      );
+    }
+
+    if (filteredExames.length === 0) {
+      container.innerHTML = '<p class="loading-text">Nenhum exame encontrado</p>';
+      return;
+    }
+
+    // Renderiza cada exame
+    const html = filteredExames.map(exame => {
+      const isSelected = AppState.selectedProcedimentos.has(`EXAME-${exame.id}`);
+      const isCadastrado = AppState.procedimentosCadastrados.includes(exame.nome);
+
+      return `
+        <div class="procedimento-item ${isSelected ? 'selected' : ''} ${isCadastrado ? 'cadastrado' : ''}"
+             data-tipo="EXAME" data-id="${exame.id}" data-nome="${escapeHtml(exame.nome)}">
+          <input type="checkbox" class="procedimento-checkbox"
+                 ${isSelected ? 'checked' : ''}
+                 onchange="toggleProcedimento('EXAME', ${exame.id}, '${escapeHtml(exame.nome)}')">
+          <div class="procedimento-info">
+            <div class="procedimento-id">#${exame.id}</div>
+            <div class="procedimento-nome">${escapeHtml(exame.nome)}</div>
+          </div>
+          ${isCadastrado ? '<span class="procedimento-badge cadastrado">Cadastrado</span>' : ''}
+        </div>
+      `;
+    }).join('');
+
+    container.innerHTML = html;
+  }
+
+  /**
+   * Renderiza os cards de detalhamento dos procedimentos selecionados
+   */
+  function renderProcedimentosDetalhes() {
+    const container = document.getElementById('procedimentosDetalhesContainer');
+    const section = document.getElementById('procedimentosDetalhesSection');
+
+    if (AppState.selectedProcedimentos.size === 0) {
+      section.style.display = 'none';
+      return;
+    }
+
+    section.style.display = 'block';
+
+    const html = Array.from(AppState.selectedProcedimentos).map(key => {
+      const [tipo, id] = key.split('-');
+      const procedimento = tipo === 'CONSULTA'
+        ? AppState.consultas.find(c => c.id == id)
+        : AppState.exames.find(e => e.id == id);
+
+      if (!procedimento) return '';
+
+      const isSaved = AppState.savedProcedimentos.has(key);
+
+      return tipo === 'CONSULTA'
+        ? renderConsultaDetalhe(procedimento, key, isSaved)
+        : renderExameDetalhe(procedimento, key, isSaved);
+    }).join('');
+
+    container.innerHTML = html;
+
+    // Scroll para a seção de detalhes
+    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /**
+   * Renderiza card de detalhe de consulta
+   */
+  function renderConsultaDetalhe(consulta, key, isSaved) {
+    return `
+      <div class="procedimento-detalhe-card" data-key="${key}">
+        <div class="procedimento-detalhe-header">
+          <h3 class="procedimento-detalhe-title">${escapeHtml(consulta.nome)}</h3>
+          <span class="procedimento-detalhe-tipo consulta">Consulta</span>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="required">Tempo Primeira Consulta (minutos)</label>
+            <input type="number" name="tempoPrimeiraConsulta" min="1"
+                   placeholder="Ex: 30" required>
+          </div>
+
+          <div class="form-group">
+            <label class="required">Tempo Retorno (minutos)</label>
+            <input type="number" name="tempoRetorno" min="1"
+                   placeholder="Ex: 20" required>
+          </div>
+
+          <div class="form-group">
+            <label class="required">Prazo Nova Primeira Consulta (dias)</label>
+            <input type="number" name="prazoNovaPrimeiraConsulta" min="1"
+                   placeholder="Ex: 90" required>
+          </div>
+
+          <div class="form-group">
+            <label class="required">Quantidade de Retornos Possíveis</label>
+            <input type="number" name="quantidadeRetornos" min="0"
+                   placeholder="Ex: 3" required>
+          </div>
+
+          <div class="form-group col-span-2">
+            <label>Descrição do Preparo</label>
+            <textarea name="descricaoPreparo" rows="3"
+                      placeholder="Descreva os preparos necessários (se houver)"></textarea>
+          </div>
+        </div>
+
+        <div class="profissionais-container">
+          <label class="required">Profissionais (Médicos)</label>
+          <p class="field-hint">Informe o nome completo dos médicos que realizam esta consulta</p>
+          <div class="profissionais-list" data-key="${key}">
+            <div class="profissional-item">
+              <input type="text" name="profissional" placeholder="Nome completo do médico" required>
+              <button type="button" class="btn-remove-profissional" onclick="removeProfissional(this)">✕</button>
+            </div>
+          </div>
+          <button type="button" class="btn-add-profissional" onclick="addProfissional('${key}')">
+            + Adicionar Profissional
+          </button>
+        </div>
+
+        <button type="button" class="btn-salvar-procedimento ${isSaved ? 'saved' : ''}"
+                onclick="salvarProcedimentoIndividual('${key}')"
+                ${isSaved ? 'disabled' : ''}>
+          ${isSaved ? '✓ Salvo' : 'Salvar Procedimento'}
+        </button>
+      </div>
+    `;
+  }
+
+  /**
+   * Renderiza card de detalhe de exame
+   */
+  function renderExameDetalhe(exame, key, isSaved) {
+    return `
+      <div class="procedimento-detalhe-card" data-key="${key}">
+        <div class="procedimento-detalhe-header">
+          <h3 class="procedimento-detalhe-title">${escapeHtml(exame.nome)}</h3>
+          <span class="procedimento-detalhe-tipo exame">Exame</span>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label class="required">Prazo Novo Primeiro Exame (dias)</label>
+            <input type="number" name="prazoNovoPrimeiroExame" min="1"
+                   placeholder="Ex: 180" required>
+          </div>
+
+          <div class="form-group">
+            <label class="required">Tempo de Realização (minutos)</label>
+            <input type="number" name="tempoRealizacao" min="1"
+                   placeholder="Ex: 15" required>
+          </div>
+
+          <div class="form-group col-span-2">
+            <label>Descrição do Preparo</label>
+            <textarea name="descricaoPreparo" rows="3"
+                      placeholder="Descreva os preparos necessários (se houver)"></textarea>
+          </div>
+        </div>
+
+        <div class="profissionais-container">
+          <label class="required">Profissionais</label>
+          <p class="field-hint">
+            Informe o nome completo dos profissionais que realizam este exame
+            (técnicos, médicos, etc.)
+          </p>
+          <div class="profissionais-list" data-key="${key}">
+            <div class="profissional-item">
+              <input type="text" name="profissional" placeholder="Nome completo do profissional" required>
+              <button type="button" class="btn-remove-profissional" onclick="removeProfissional(this)">✕</button>
+            </div>
+          </div>
+          <button type="button" class="btn-add-profissional" onclick="addProfissional('${key}')">
+            + Adicionar Profissional
+          </button>
+        </div>
+
+        <button type="button" class="btn-salvar-procedimento ${isSaved ? 'saved' : ''}"
+                onclick="salvarProcedimentoIndividual('${key}')"
+                ${isSaved ? 'disabled' : ''}>
+          ${isSaved ? '✓ Salvo' : 'Salvar Procedimento'}
+        </button>
+      </div>
+    `;
+  }
+
+  // ==================== MANIPULAÇÃO DE PROCEDIMENTOS ====================
+
+  /**
+   * Toggle de seleção de procedimento
+   */
+  function toggleProcedimento(tipo, id, nome) {
+    const key = `${tipo}-${id}`;
+
+    if (AppState.selectedProcedimentos.has(key)) {
+      AppState.selectedProcedimentos.delete(key);
+    } else {
+      AppState.selectedProcedimentos.add(key);
+    }
+
+    updateCounts();
+    renderProcedimentosDetalhes();
+
+    // Atualiza a visualização do item
+    if (tipo === 'CONSULTA') {
+      renderConsultas();
+    } else {
+      renderExames();
+    }
+  }
+
+  /**
+   * Adiciona um novo campo de profissional
+   */
+  function addProfissional(key) {
+    const container = document.querySelector(`.profissionais-list[data-key="${key}"]`);
+
+    const profissionalItem = document.createElement('div');
+    profissionalItem.className = 'profissional-item';
+    profissionalItem.innerHTML = `
+      <input type="text" name="profissional" placeholder="Nome completo do profissional" required>
+      <button type="button" class="btn-remove-profissional" onclick="removeProfissional(this)">✕</button>
+    `;
+
+    container.appendChild(profissionalItem);
+  }
+
+  /**
+   * Remove um campo de profissional
+   */
+  function removeProfissional(button) {
+    const container = button.closest('.profissionais-list');
+    const items = container.querySelectorAll('.profissional-item');
+
+    // Mantém pelo menos um campo
+    if (items.length > 1) {
+      button.closest('.profissional-item').remove();
+    } else {
+      showAlert('É necessário pelo menos um profissional', 'warning');
+    }
+  }
+
+  // ==================== SALVAMENTO ====================
+
+  /**
+   * Salva um procedimento individual
+   */
+  function salvarProcedimentoIndividual(key) {
+    const card = document.querySelector(`.procedimento-detalhe-card[data-key="${key}"]`);
+
+    // Coleta dados da unidade
+    const dadosUnidade = coletarDadosUnidade();
+    if (!dadosUnidade) return;
+
+    // Coleta dados do procedimento
+    const dadosProcedimento = coletarDadosProcedimento(card, key);
+    if (!dadosProcedimento) return;
+
+    // Combina os dados
+    const formData = {
+      ...dadosUnidade,
+      ...dadosProcedimento
+    };
+
+    // Valida dados
+    if (!validarFormData(formData)) {
+      return;
+    }
+
+    showLoading('Salvando procedimento...');
+
+    google.script.run
+      .withSuccessHandler(function(response) {
+        onProcedimentoSalvo(response, key, card);
+      })
+      .withFailureHandler(onError)
+      .salvarProcedimento(formData);
+  }
+
+  /**
+   * Callback quando procedimento é salvo
+   */
+  function onProcedimentoSalvo(response, key, card) {
+    hideLoading();
+
+    if (response.success) {
+      AppState.savedProcedimentos.add(key);
+
+      // Atualiza o botão
+      const button = card.querySelector('.btn-salvar-procedimento');
+      button.classList.add('saved');
+      button.textContent = '✓ Salvo';
+      button.disabled = true;
+
+      showAlert('Procedimento salvo com sucesso!', 'success');
+
+      // Recarrega procedimentos cadastrados
+      if (AppState.currentCNES) {
+        loadProcedimentosCadastrados(AppState.currentCNES);
+      }
+    } else {
+      showAlert('Erro ao salvar: ' + response.error, 'error');
+
+      if (response.errors && response.errors.length > 0) {
+        response.errors.forEach(err => showAlert(err, 'error'));
+      }
+    }
+  }
+
+  /**
+   * Salva todos os procedimentos de uma vez
+   */
+  function salvarTodosProcedimentos() {
+    // Coleta dados da unidade
+    const dadosUnidade = coletarDadosUnidade();
+    if (!dadosUnidade) return;
+
+    // Coleta todos os procedimentos não salvos
+    const procedimentos = [];
+    const cards = document.querySelectorAll('.procedimento-detalhe-card');
+
+    for (const card of cards) {
+      const key = card.dataset.key;
+
+      // Pula se já foi salvo
+      if (AppState.savedProcedimentos.has(key)) continue;
+
+      const dadosProcedimento = coletarDadosProcedimento(card, key);
+      if (!dadosProcedimento) return;
+
+      procedimentos.push(dadosProcedimento);
+    }
+
+    if (procedimentos.length === 0) {
+      showAlert('Todos os procedimentos já foram salvos', 'info');
+      return;
+    }
+
+    showModal(
+      'Confirmar Envio',
+      `Deseja salvar ${procedimentos.length} procedimento(s)?`,
+      function() {
+        showLoading('Salvando procedimentos...');
+
+        google.script.run
+          .withSuccessHandler(onTodosProcedimentosSalvos)
+          .withFailureHandler(onError)
+          .salvarMultiplosProcedimentos({
+            unidade: dadosUnidade,
+            procedimentos: procedimentos
+          });
+      }
+    );
+  }
+
+  /**
+   * Callback quando todos os procedimentos são salvos
+   */
+  function onTodosProcedimentosSalvos(response) {
+    hideLoading();
+
+    if (response.success) {
+      showAlert(response.message, 'success');
+
+      // Marca todos como salvos
+      AppState.selectedProcedimentos.forEach(key => {
+        AppState.savedProcedimentos.add(key);
+      });
+
+      // Atualiza a interface
+      renderProcedimentosDetalhes();
+
+      // Recarrega procedimentos cadastrados
+      if (AppState.currentCNES) {
+        loadProcedimentosCadastrados(AppState.currentCNES);
+      }
+
+      // Opção de limpar formulário
+      showModal(
+        'Sucesso',
+        'Todos os procedimentos foram salvos! Deseja limpar o formulário para um novo cadastro?',
+        limparFormulario
+      );
+    } else {
+      showAlert('Erro ao salvar procedimentos: ' + response.error, 'error');
+
+      if (response.details && response.details.errors) {
+        response.details.errors.forEach(err => {
+          showAlert(`${err.procedimento}: ${err.erro}`, 'error');
+        });
+      }
+    }
+  }
+
+  // ==================== COLETA DE DADOS ====================
+
+  /**
+   * Coleta dados da unidade do formulário
+   */
+  function coletarDadosUnidade() {
+    const nomeUnidade = document.getElementById('nomeUnidade').value.trim();
+    const numeroCNES = document.getElementById('numeroCNES').value.trim();
+    const nomeGerente = document.getElementById('nomeGerente').value.trim();
+    const cpfGerente = document.getElementById('cpfGerente').value.trim();
+    const telefoneUnidade = document.getElementById('telefoneUnidade').value.trim();
+    const emailUnidade = document.getElementById('emailUnidade').value.trim();
+
+    // Validação básica
+    if (!nomeUnidade || !numeroCNES || !nomeGerente || !cpfGerente ||
+        !telefoneUnidade || !emailUnidade) {
+      showAlert('Por favor, preencha todos os dados obrigatórios da unidade', 'error');
+      return null;
+    }
+
+    // Coleta operadores
+    const operadores = [];
+    for (let i = 1; i <= 3; i++) {
+      const nome = document.getElementById(`operador${i}Nome`).value.trim();
+      const telefone = document.getElementById(`operador${i}Telefone`).value.trim();
+      const email = document.getElementById(`operador${i}Email`).value.trim();
+      const cpf = document.getElementById(`operador${i}CPF`).value.trim();
+
+      if (nome || telefone || email || cpf) {
+        operadores.push({ nome, telefone, email, cpf });
+      }
+    }
+
+    return {
+      nomeUnidade,
+      numeroCNES,
+      nomeGerente,
+      cpfGerente,
+      telefoneUnidade,
+      emailUnidade,
+      operadores
+    };
+  }
+
+  /**
+   * Coleta dados de um procedimento específico
+   */
+  function coletarDadosProcedimento(card, key) {
+    const [tipo, id] = key.split('-');
+
+    const procedimento = tipo === 'CONSULTA'
+      ? AppState.consultas.find(c => c.id == id)
+      : AppState.exames.find(e => e.id == id);
+
+    if (!procedimento) return null;
+
+    const data = {
+      tipoProcedimento: tipo,
+      codigoProcedimento: id,
+      nomeProcedimento: procedimento.nome
+    };
+
+    // Coleta campos específicos
+    if (tipo === 'CONSULTA') {
+      data.tempoPrimeiraConsulta = card.querySelector('[name="tempoPrimeiraConsulta"]').value;
+      data.tempoRetorno = card.querySelector('[name="tempoRetorno"]').value;
+      data.prazoNovaPrimeiraConsulta = card.querySelector('[name="prazoNovaPrimeiraConsulta"]').value;
+      data.quantidadeRetornos = card.querySelector('[name="quantidadeRetornos"]').value;
+    } else {
+      data.prazoNovoPrimeiroExame = card.querySelector('[name="prazoNovoPrimeiroExame"]').value;
+      data.tempoRealizacao = card.querySelector('[name="tempoRealizacao"]').value;
+    }
+
+    data.descricaoPreparo = card.querySelector('[name="descricaoPreparo"]')?.value || '';
+
+    // Coleta profissionais
+    const profissionaisInputs = card.querySelectorAll('[name="profissional"]');
+    const profissionais = Array.from(profissionaisInputs)
+      .map(input => ({ nome: input.value.trim() }))
+      .filter(prof => prof.nome !== '');
+
+    if (profissionais.length === 0) {
+      showAlert('Adicione pelo menos um profissional', 'error');
+      return null;
+    }
+
+    data.profissionais = profissionais;
+
+    return data;
+  }
+
+  /**
+   * Valida dados do formulário
+   */
+  function validarFormData(data) {
+    // Validações básicas já foram feitas na coleta
+    // Aqui podemos adicionar validações mais complexas
+
+    return true;
+  }
+
+  // ==================== EVENT LISTENERS ====================
+
+  /**
+   * Configura todos os event listeners
+   */
+  function setupEventListeners() {
+    // Tabs
+    document.querySelectorAll('.tab-button').forEach(button => {
+      button.addEventListener('click', function() {
+        const tab = this.dataset.tab;
+        switchTab(tab);
+      });
+    });
+
+    // Busca - Consultas
+    const searchConsultas = document.getElementById('searchConsultas');
+    searchConsultas.addEventListener('input', debounce(function() {
+      renderConsultas();
+    }, 300));
+
+    document.getElementById('clearSearchConsultas').addEventListener('click', function() {
+      searchConsultas.value = '';
+      renderConsultas();
+    });
+
+    // Busca - Exames
+    const searchExames = document.getElementById('searchExames');
+    searchExames.addEventListener('input', debounce(function() {
+      renderExames();
+    }, 300));
+
+    document.getElementById('clearSearchExames').addEventListener('click', function() {
+      searchExames.value = '';
+      renderExames();
+    });
+
+    // CNES - Carrega procedimentos cadastrados quando CNES é preenchido
+    const cnesInput = document.getElementById('numeroCNES');
+    cnesInput.addEventListener('blur', function() {
+      const cnes = this.value.trim();
+      if (cnes.length === 7) {
+        loadProcedimentosCadastrados(cnes);
+      }
+    });
+
+    // Máscaras de input
+    setupInputMasks();
+
+    // Botões de ação
+    document.getElementById('btnVoltar').addEventListener('click', voltarParaSelecao);
+    document.getElementById('btnSalvarTodos').addEventListener('click', salvarTodosProcedimentos);
+
+    // Modal
+    document.getElementById('modalClose').addEventListener('click', closeModal);
+    document.getElementById('modalCancel').addEventListener('click', closeModal);
+  }
+
+  /**
+   * Configura máscaras de input
+   */
+  function setupInputMasks() {
+    // Máscara CPF
+    document.querySelectorAll('input[name*="cpf"], input[name*="CPF"]').forEach(input => {
+      input.addEventListener('input', function(e) {
+        let value = e.target.value.replace(/\D/g, '');
+        if (value.length > 11) value = value.slice(0, 11);
+
+        if (value.length > 9) {
+          value = value.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+        } else if (value.length > 6) {
+          value = value.replace(/(\d{3})(\d{3})(\d{3})/, '$1.$2.$3');
+        } else if (value.length > 3) {
+          value = value.replace(/(\d{3})(\d{3})/, '$1.$2');
+        }
+
+        e.target.value = value;
+      });
+    });
+
+    // Máscara Telefone
+    document.querySelectorAll('input[type="tel"]').forEach(input => {
+      input.addEventListener('input', function(e) {
+        let value = e.target.value.replace(/\D/g, '');
+        if (value.length > 11) value = value.slice(0, 11);
+
+        if (value.length > 10) {
+          value = value.replace(/(\d{2})(\d{5})(\d{4})/, '($1) $2-$3');
+        } else if (value.length > 6) {
+          value = value.replace(/(\d{2})(\d{4})(\d{4})/, '($1) $2-$3');
+        } else if (value.length > 2) {
+          value = value.replace(/(\d{2})(\d)/, '($1) $2');
+        }
+
+        e.target.value = value;
+      });
+    });
+
+    // Máscara CNES (apenas números)
+    document.getElementById('numeroCNES').addEventListener('input', function(e) {
+      let value = e.target.value.replace(/\D/g, '');
+      if (value.length > 7) value = value.slice(0, 7);
+      e.target.value = value;
+    });
+  }
+
+  /**
+   * Alterna entre as tabs
+   */
+  function switchTab(tabName) {
+    // Atualiza botões
+    document.querySelectorAll('.tab-button').forEach(button => {
+      button.classList.remove('active');
+    });
+    document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+
+    // Atualiza conteúdo
+    document.querySelectorAll('.tab-content').forEach(content => {
+      content.classList.remove('active');
+    });
+
+    if (tabName === 'consultas') {
+      document.getElementById('consultasTab').classList.add('active');
+    } else {
+      document.getElementById('examesTab').classList.add('active');
+    }
+  }
+
+  /**
+   * Volta para a seção de seleção
+   */
+  function voltarParaSelecao() {
+    document.getElementById('procedimentosDetalhesSection').style.display = 'none';
+    document.querySelector('.form-section').scrollIntoView({ behavior: 'smooth' });
+  }
+
+  // ==================== UTILITÁRIOS ====================
+
+  /**
+   * Atualiza contadores
+   */
+  function updateCounts() {
+    // Conta selecionados por tipo
+    let consultasCount = 0;
+    let examesCount = 0;
+
+    AppState.selectedProcedimentos.forEach(key => {
+      if (key.startsWith('CONSULTA-')) {
+        consultasCount++;
+      } else if (key.startsWith('EXAME-')) {
+        examesCount++;
+      }
+    });
+
+    // Atualiza badges das tabs
+    document.getElementById('consultasCount').textContent = AppState.consultas.length;
+    document.getElementById('examesCount').textContent = AppState.exames.length;
+
+    // Atualiza resumo de seleção
+    document.getElementById('selectedConsultasCount').textContent = consultasCount;
+    document.getElementById('selectedExamesCount').textContent = examesCount;
+    document.getElementById('selectedTotalCount').textContent = consultasCount + examesCount;
+  }
+
+  /**
+   * Mostra loading overlay
+   */
+  function showLoading(message = 'Carregando...') {
+    const overlay = document.getElementById('loadingOverlay');
+    const text = overlay.querySelector('.loading-text');
+    text.textContent = message;
+    overlay.classList.remove('hidden');
+  }
+
+  /**
+   * Esconde loading overlay
+   */
+  function hideLoading() {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+  }
+
+  /**
+   * Mostra alerta
+   */
+  function showAlert(message, type = 'info') {
+    const container = document.getElementById('alertContainer');
+
+    const alert = document.createElement('div');
+    alert.className = `alert ${type}`;
+    alert.innerHTML = `
+      <span>${message}</span>
+      <button class="alert-close" onclick="this.parentElement.remove()">✕</button>
+    `;
+
+    container.appendChild(alert);
+
+    // Remove automaticamente após 5 segundos
+    setTimeout(() => {
+      alert.remove();
+    }, 5000);
+  }
+
+  /**
+   * Mostra modal de confirmação
+   */
+  function showModal(title, message, onConfirm) {
+    const modal = document.getElementById('confirmModal');
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalMessage').textContent = message;
+
+    modal.classList.add('active');
+
+    // Remove listeners antigos
+    const confirmBtn = document.getElementById('modalConfirm');
+    const newConfirmBtn = confirmBtn.cloneNode(true);
+    confirmBtn.parentNode.replaceChild(newConfirmBtn, confirmBtn);
+
+    // Adiciona novo listener
+    newConfirmBtn.addEventListener('click', function() {
+      closeModal();
+      if (onConfirm) onConfirm();
+    });
+  }
+
+  /**
+   * Fecha modal
+   */
+  function closeModal() {
+    document.getElementById('confirmModal').classList.remove('active');
+  }
+
+  /**
+   * Limpa o formulário
+   */
+  function limparFormulario() {
+    if (confirm('Tem certeza que deseja limpar todo o formulário?')) {
+      document.getElementById('mainForm').reset();
+      AppState.selectedProcedimentos.clear();
+      AppState.savedProcedimentos.clear();
+      renderConsultas();
+      renderExames();
+      updateCounts();
+      renderProcedimentosDetalhes();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  /**
+   * Tratamento de erro genérico
+   */
+  function onError(error) {
+    hideLoading();
+    console.error('Erro:', error);
+    showAlert('Ocorreu um erro: ' + error.message, 'error');
+  }
+
+  /**
+   * Escape HTML
+   */
+  function escapeHtml(text) {
+    const map = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#039;'
+    };
+    return text.replace(/[&<>"']/g, m => map[m]);
+  }
+
+  /**
+   * Debounce function
+   */
+  function debounce(func, wait) {
+    let timeout;
+    return function executedFunction(...args) {
+      const later = () => {
+        clearTimeout(timeout);
+        func(...args);
+      };
+      clearTimeout(timeout);
+      timeout = setTimeout(later, wait);
+    };
+  }
+</script>
