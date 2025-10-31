@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cadastro de Procedimentos - Unidades de Saúde</title>
+
+  <!-- Incluir CSS -->
+  <?!= include('styles'); ?>
+</head>
+<body>
+  <!-- Overlay de Loading -->
+  <div id="loadingOverlay" class="loading-overlay">
+    <div class="loading-spinner"></div>
+    <p class="loading-text">Carregando...</p>
+  </div>
+
+  <!-- Container Principal -->
+  <div class="container">
+    <!-- Cabeçalho -->
+    <header class="header">
+      <h1>Cadastro de Procedimentos</h1>
+      <p class="subtitle">Sistema de Registro de Procedimentos das Unidades de Saúde</p>
+    </header>
+
+    <!-- Alertas -->
+    <div id="alertContainer"></div>
+
+    <!-- Formulário Principal -->
+    <form id="mainForm">
+      <!-- Seção 1: Dados da Unidade -->
+      <section class="form-section">
+        <div class="section-header">
+          <h2>
+            <span class="section-number">1</span>
+            Dados da Unidade de Saúde
+          </h2>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group col-span-2">
+            <label for="nomeUnidade" class="required">Nome da Unidade</label>
+            <input type="text" id="nomeUnidade" name="nomeUnidade"
+                   placeholder="Ex: UBS Centro" required>
+          </div>
+
+          <div class="form-group">
+            <label for="numeroCNES" class="required">Número CNES</label>
+            <input type="text" id="numeroCNES" name="numeroCNES"
+                   placeholder="0000000" maxlength="7" required>
+            <span class="field-hint">7 dígitos</span>
+          </div>
+
+          <div class="form-group">
+            <label for="nomeGerente" class="required">Nome do Gerente</label>
+            <input type="text" id="nomeGerente" name="nomeGerente"
+                   placeholder="Nome completo" required>
+          </div>
+
+          <div class="form-group">
+            <label for="cpfGerente" class="required">CPF do Gerente</label>
+            <input type="text" id="cpfGerente" name="cpfGerente"
+                   placeholder="000.000.000-00" maxlength="14" required>
+          </div>
+
+          <div class="form-group">
+            <label for="telefoneUnidade" class="required">Telefone da Unidade</label>
+            <input type="tel" id="telefoneUnidade" name="telefoneUnidade"
+                   placeholder="(00) 00000-0000" maxlength="15" required>
+          </div>
+
+          <div class="form-group col-span-2">
+            <label for="emailUnidade" class="required">Email da Unidade</label>
+            <input type="email" id="emailUnidade" name="emailUnidade"
+                   placeholder="unidade@saude.gov.br" required>
+          </div>
+        </div>
+      </section>
+
+      <!-- Seção 2: Operadores do Sistema -->
+      <section class="form-section">
+        <div class="section-header">
+          <h2>
+            <span class="section-number">2</span>
+            Operadores do Sistema
+          </h2>
+          <p class="section-description">Informe até 3 operadores do sistema</p>
+        </div>
+
+        <div id="operadoresContainer">
+          <!-- Operador 1 -->
+          <div class="operador-card" data-operador="0">
+            <h3 class="operador-title">Operador 1</h3>
+            <div class="form-grid">
+              <div class="form-group col-span-2">
+                <label for="operador1Nome">Nome Completo</label>
+                <input type="text" id="operador1Nome" name="operador1Nome"
+                       placeholder="Nome completo">
+              </div>
+
+              <div class="form-group">
+                <label for="operador1Telefone">Telefone</label>
+                <input type="tel" id="operador1Telefone" name="operador1Telefone"
+                       placeholder="(00) 00000-0000" maxlength="15">
+              </div>
+
+              <div class="form-group">
+                <label for="operador1Email">Email</label>
+                <input type="email" id="operador1Email" name="operador1Email"
+                       placeholder="operador@email.com">
+              </div>
+
+              <div class="form-group">
+                <label for="operador1CPF">CPF</label>
+                <input type="text" id="operador1CPF" name="operador1CPF"
+                       placeholder="000.000.000-00" maxlength="14">
+              </div>
+            </div>
+          </div>
+
+          <!-- Operador 2 -->
+          <div class="operador-card" data-operador="1">
+            <h3 class="operador-title">Operador 2</h3>
+            <div class="form-grid">
+              <div class="form-group col-span-2">
+                <label for="operador2Nome">Nome Completo</label>
+                <input type="text" id="operador2Nome" name="operador2Nome"
+                       placeholder="Nome completo">
+              </div>
+
+              <div class="form-group">
+                <label for="operador2Telefone">Telefone</label>
+                <input type="tel" id="operador2Telefone" name="operador2Telefone"
+                       placeholder="(00) 00000-0000" maxlength="15">
+              </div>
+
+              <div class="form-group">
+                <label for="operador2Email">Email</label>
+                <input type="email" id="operador2Email" name="operador2Email"
+                       placeholder="operador@email.com">
+              </div>
+
+              <div class="form-group">
+                <label for="operador2CPF">CPF</label>
+                <input type="text" id="operador2CPF" name="operador2CPF"
+                       placeholder="000.000.000-00" maxlength="14">
+              </div>
+            </div>
+          </div>
+
+          <!-- Operador 3 -->
+          <div class="operador-card" data-operador="2">
+            <h3 class="operador-title">Operador 3</h3>
+            <div class="form-grid">
+              <div class="form-group col-span-2">
+                <label for="operador3Nome">Nome Completo</label>
+                <input type="text" id="operador3Nome" name="operador3Nome"
+                       placeholder="Nome completo">
+              </div>
+
+              <div class="form-group">
+                <label for="operador3Telefone">Telefone</label>
+                <input type="tel" id="operador3Telefone" name="operador3Telefone"
+                       placeholder="(00) 00000-0000" maxlength="15">
+              </div>
+
+              <div class="form-group">
+                <label for="operador3Email">Email</label>
+                <input type="email" id="operador3Email" name="operador3Email"
+                       placeholder="operador@email.com">
+              </div>
+
+              <div class="form-group">
+                <label for="operador3CPF">CPF</label>
+                <input type="text" id="operador3CPF" name="operador3CPF"
+                       placeholder="000.000.000-00" maxlength="14">
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Seção 3: Seleção de Procedimentos -->
+      <section class="form-section">
+        <div class="section-header">
+          <h2>
+            <span class="section-number">3</span>
+            Seleção de Procedimentos
+          </h2>
+          <p class="section-description">Selecione os procedimentos oferecidos pela unidade</p>
+        </div>
+
+        <!-- Abas -->
+        <div class="tabs">
+          <button type="button" class="tab-button active" data-tab="consultas">
+            <span>Consultas</span>
+            <span class="tab-badge" id="consultasCount">0</span>
+          </button>
+          <button type="button" class="tab-button" data-tab="exames">
+            <span>Exames</span>
+            <span class="tab-badge" id="examesCount">0</span>
+          </button>
+        </div>
+
+        <!-- Conteúdo das Abas -->
+        <div class="tab-content active" id="consultasTab">
+          <!-- Barra de Busca -->
+          <div class="search-bar">
+            <input type="text" id="searchConsultas" placeholder="Buscar consultas..."
+                   class="search-input">
+            <button type="button" id="clearSearchConsultas" class="clear-search">✕</button>
+          </div>
+
+          <!-- Lista de Consultas -->
+          <div class="procedimentos-list" id="consultasList">
+            <p class="loading-text">Carregando consultas...</p>
+          </div>
+        </div>
+
+        <div class="tab-content" id="examesTab">
+          <!-- Barra de Busca -->
+          <div class="search-bar">
+            <input type="text" id="searchExames" placeholder="Buscar exames..."
+                   class="search-input">
+            <button type="button" id="clearSearchExames" class="clear-search">✕</button>
+          </div>
+
+          <!-- Lista de Exames -->
+          <div class="procedimentos-list" id="examesList">
+            <p class="loading-text">Carregando exames...</p>
+          </div>
+        </div>
+
+        <!-- Resumo de Selecionados -->
+        <div class="selection-summary" id="selectionSummary">
+          <h3>Procedimentos Selecionados</h3>
+          <div class="summary-stats">
+            <div class="stat-item">
+              <span class="stat-label">Consultas:</span>
+              <span class="stat-value" id="selectedConsultasCount">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Exames:</span>
+              <span class="stat-value" id="selectedExamesCount">0</span>
+            </div>
+            <div class="stat-item">
+              <span class="stat-label">Total:</span>
+              <span class="stat-value" id="selectedTotalCount">0</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Seção 4: Procedimentos Selecionados (Detalhamento) -->
+      <section class="form-section" id="procedimentosDetalhesSection" style="display: none;">
+        <div class="section-header">
+          <h2>
+            <span class="section-number">4</span>
+            Detalhamento dos Procedimentos
+          </h2>
+          <p class="section-description">Preencha as informações para cada procedimento selecionado</p>
+        </div>
+
+        <div id="procedimentosDetalhesContainer">
+          <!-- Os cards de detalhes serão inseridos aqui dinamicamente -->
+        </div>
+
+        <!-- Botão de Envio -->
+        <div class="form-actions">
+          <button type="button" id="btnVoltar" class="btn btn-secondary">
+            ← Voltar
+          </button>
+          <button type="button" id="btnSalvarTodos" class="btn btn-primary">
+            Salvar Todos os Procedimentos
+          </button>
+        </div>
+      </section>
+    </form>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <p>Sistema de Cadastro de Procedimentos - Unidades de Saúde</p>
+      <p class="footer-version">Versão 1.0.0</p>
+    </footer>
+  </div>
+
+  <!-- Modal de Confirmação -->
+  <div id="confirmModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modalTitle">Confirmar</h3>
+        <button type="button" class="modal-close" id="modalClose">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="modalMessage"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="modalCancel" class="btn btn-secondary">Cancelar</button>
+        <button type="button" id="modalConfirm" class="btn btn-primary">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Incluir JavaScript -->
+  <?!= include('scripts'); ?>
+</body>
+</html>
